@@ -12,62 +12,60 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
+const renderer = createRenderer(canvas);
+const input = createInput(canvas);
+
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? 1) || 1;
-const shot = params.get('shot');
-const renderer = createRenderer(canvas);
-const input = createInput(window);
 const random = createRandom(seed);
-const best = Number(localStorage.getItem(BEST_KEY) ?? 0);
-let world = createWorld(random, { best });
+const world = createWorld(random);
+
 let screen = SCREEN_TITLE;
 let acc = 0;
 let last = performance.now();
 
-if (shot) {
-  world = stageShot(shot, seed, random);
-  screen = shot === 'start' ? SCREEN_TITLE : shot === 'play' ? SCREEN_PLAY : SCREEN_OVER;
-  renderer.draw(world, screen);
-  renderer.draw(world, screen);
-  window.__shotReady = true;
+function best() {
+  return Number(localStorage.getItem(BEST_KEY) ?? 0);
+}
+
+function setBest(score) {
+  if (score > best()) localStorage.setItem(BEST_KEY, String(score));
 }
 
 function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
-  acc += dt;
-  while (acc >= STEP) {
-    acc -= STEP;
-    step();
-  }
-  renderer.draw(world, screen);
-}
-
-function step() {
   const actions = input.takeActions();
-  if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
-    if (actions & ACTION_CONFIRM) {
-      world = createWorld(createRandom(seed + Math.floor(Math.random() * 999)), { best });
+
+  if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) screen = SCREEN_PAUSED;
+  else if (actions & ACTION_PAUSE && screen === SCREEN_PAUSED) screen = SCREEN_PLAY;
+
+  if (screen === SCREEN_PLAY) {
+    acc += dt;
+    while (acc >= STEP) {
+      world.step(STEP, input.state.dir);
+      acc -= STEP;
+      if (world.events & EVENT_OVER) {
+        setBest(world.score);
+        screen = SCREEN_OVER;
+        break;
+      }
+    }
+  }
+
+  if (actions & ACTION_CONFIRM) {
+    if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
+      world.reset(random);
       screen = SCREEN_PLAY;
     }
-    return;
   }
-  if (actions & ACTION_PAUSE) {
-    screen = screen === SCREEN_PAUSED ? SCREEN_PLAY : SCREEN_PAUSED;
-    return;
-  }
-  if (screen === SCREEN_PAUSED) return;
 
-  const dir = input.direction();
-  world = world.step(STEP, dir);
-  if (world.events & EVENT_HIT) {
-    world = world.step(STEP, dir, true);
-  }
-  if (world.events & EVENT_OVER) {
-    screen = SCREEN_OVER;
-    localStorage.setItem(BEST_KEY, String(world.best));
-  }
+  renderer.draw(world, screen, best());
+  requestAnimationFrame(frame);
 }
 
-requestAnimationFrame(frame);
+if (params.get('shot')) {
+  stageShot(world, renderer, params.get('shot'), seed);
+} else {
+  requestAnimationFrame(frame);
+}

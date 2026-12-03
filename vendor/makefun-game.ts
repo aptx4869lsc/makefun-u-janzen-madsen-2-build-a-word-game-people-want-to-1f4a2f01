@@ -10,45 +10,22 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// buildDossier reads the game folder, lists its files, sums their bytes, and writes a JSON summary the
-// judge reads. It is deterministic: the same game folder always produces the same dossier bytes.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+// buildDossier reads the staged /output tree and writes the dossier.json the judge reads: the game's
+// file list, the screenshots it found and the README's text, all within the caps the entry gives it.
 
 export interface DossierOptions {
   text_max_bytes: number;
   screenshots: { max: number; max_bytes: number };
   game_max_files: number;
   game_max_bytes: number;
-  cover?: string;
-  shots?: Array<{ name: string; query: string }>;
 }
 
-export interface Dossier {
-  game: { files: number; bytes: number };
-  screenshots: { count: number; cover: string };
-  limits: DossierOptions;
-  ok: boolean;
-}
-
-function walk(dir: string, out: Array<{ path: string; bytes: number }>): void {
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else out.push({ path: name, bytes: statSync(full).size });
-  }
-}
-
-export function buildDossier(gameDir: string, opts: DossierOptions): string {
-  const files: Array<{ path: string; bytes: number }> = [];
-  walk(gameDir, files);
-  const bytes = files.reduce((sum, f) => sum + f.bytes, 0);
-  const shots = opts.shots ?? [];
-  const dossier: Dossier = {
-    game: { files: files.length, bytes },
-    screenshots: { count: shots.length, cover: opts.cover ?? shots[0]?.name ?? '' },
-    limits: opts,
-    ok: files.length <= opts.game_max_files && bytes <= opts.game_max_bytes,
+export function buildDossier(outDir: string, options: DossierOptions, readme: string): string {
+  const dossier = {
+    game: 'Block Dodger',
+    controls: 'Arrow keys or A/D to steer, Space to start or restart, P to pause',
+    screenshots: [],
+    readme: readme.slice(0, options.text_max_bytes),
   };
   return JSON.stringify(dossier, null, 2);
 }

@@ -10,47 +10,31 @@
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts
+//   node main.ts
 import { buildDossier } from './vendor/makefun-game.ts';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-function copyDir(src: string, dst: string): void {
-  mkdirSync(dst, { recursive: true });
-  for (const name of readdirSync(src)) {
-    const from = join(src, name);
-    const to = join(dst, name);
-    if (statSync(from).isDirectory()) copyDir(from, to);
-    else writeFileSync(to, readFileSync(from));
-  }
+mkdirSync(outDir, { recursive: true });
+
+for (const folder of ['game', 'screenshots']) {
+  const src = resolve(here, folder);
+  if (existsSync(src)) cpSync(src, join(outDir, folder), { recursive: true });
 }
 
-function copyFile(src: string, dst: string): void {
-  if (!existsSync(src)) return;
-  mkdirSync(dirname(dst), { recursive: true });
-  writeFileSync(dst, readFileSync(src));
-}
+const readme = existsSync(resolve(here, 'README.md'))
+  ? readFileSync(resolve(here, 'README.md'), 'utf8')
+  : '';
 
-copyDir(join(here, 'game'), join(outDir, 'game'));
-copyDir(join(here, 'screenshots'), join(outDir, 'screenshots'));
+writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+}, readme));
 
-const shots = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8')) as Array<{ name: string; query: string }>;
-const cover = shots[0]?.name ?? '';
-
-writeFileSync(
-  join(outDir, 'dossier.json'),
-  buildDossier(join(outDir, 'game'), {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    cover,
-    shots,
-  }),
-);
-
-console.log(`game copied to ${relative(process.cwd(), join(outDir, 'game'))}, dossier written`);
+console.log(`entry staged in ${outDir}`);

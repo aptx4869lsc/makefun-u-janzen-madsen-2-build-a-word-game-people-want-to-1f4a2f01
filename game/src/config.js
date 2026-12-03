@@ -10,32 +10,38 @@ export const PLAYER = {
   width: 72,
   height: 24,
   speed: 560,
-  color: '#4fd1c5',
+  color: '#4dd2ff',
 };
 
 export const BLOCK = {
   size: 34,
-  minSpeed: 180,
-  maxSpeed: 460,
-  spawnInterval: 0.55,
-  color: '#e05263',
+  minSpeed: 150,
+  maxSpeed: 420,
+  color: '#ff5470',
 };
 
 export const COIN = {
   radius: 12,
-  speed: 300,
-  spawnInterval: 1.4,
-  color: '#f6c177',
+  speed: 180,
+  color: '#ffd166',
 };
 
+export const POOL_SIZE = 24;
+
 export const LIVES = 3;
-export const LEVEL = { start: 1, max: 12 };
-export const POOL_SIZE = 64;
-export const FONT = '16px system-ui, sans-serif';
+
+export const LEVEL = {
+  start: 1,
+  max: 12,
+  blocksPerLevel: 6,
+};
+
 export const PALETTE = {
-  bg: '#11141b',
+  background: '#11141b',
   field: '#1b2130',
   ground: '#2a3346',
-  text: '#e6edf3',
-  dim: '#8b98a9',
+  text: '#e8edf7',
+  dim: '#8b95a8',
 };
+
+export const FONT = '16px system-ui, sans-serif';

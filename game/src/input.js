@@ -10,33 +10,33 @@ const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
-const KEYMAP = new Map();
-for (const code of LEFT) KEYMAP.set(code, -1);
-for (const code of RIGHT) KEYMAP.set(code, 1);
-
-export function createInput(target) {
-  const state = { direction: 0, actions: 0 };
-  const down = new Set();
+export function createInput(canvas) {
+  const state = { dir: 0, actions: 0 };
 
   function onKeyDown(event) {
-    if (event.repeat) return;
-    down.add(event.code);
+    if (LEFT.has(event.code)) state.dir = -1;
+    else if (RIGHT.has(event.code)) state.dir = 1;
     if (CONFIRM.has(event.code)) state.actions |= ACTION_CONFIRM;
     if (PAUSE.has(event.code)) state.actions |= ACTION_PAUSE;
-    if (event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') event.preventDefault();
-  }
-  function onKeyUp(event) {
-    down.delete(event.code);
-  }
-  function onPointerMove(event) {
-    const rect = target.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * 1280;
-    state.direction = x < 560 ? -1 : x > 720 ? 1 : 0;
+    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
   }
 
-  target.addEventListener('keydown', onKeyDown);
-  target.addEventListener('keyup', onKeyUp);
-  target.addEventListener('pointermove', onPointerMove);
+  function onKeyUp(event) {
+    if (LEFT.has(event.code) && state.dir === -1) state.dir = 0;
+    if (RIGHT.has(event.code) && state.dir === 1) state.dir = 0;
+  }
+
+  function onPointer(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scale = FIELD.width / rect.width;
+    const x = (event.clientX - rect.left) * scale;
+    state.dir = x < FIELD.width / 2 ? -1 : 1;
+  }
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  canvas.addEventListener('pointermove', onPointer);
+  canvas.addEventListener('pointerdown', onPointer);
 
   return {
     state,
@@ -45,18 +45,11 @@ export function createInput(target) {
       state.actions = 0;
       return actions;
     },
-    direction() {
-      let dir = 0;
-      for (const code of down) {
-        const v = KEYMAP.get(code);
-        if (v) dir += v;
-      }
-      return dir;
-    },
     dispose() {
-      target.removeEventListener('keydown', onKeyDown);
-      target.removeEventListener('keyup', onKeyUp);
-      target.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('pointermove', onPointer);
+      canvas.removeEventListener('pointerdown', onPointer);
     },
   };
 }

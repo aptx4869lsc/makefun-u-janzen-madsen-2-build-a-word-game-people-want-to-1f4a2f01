@@ -10,30 +10,40 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function stageShot(shot, seed, random) {
-  const world = createWorld(random, { best: 0 });
-  if (shot === 'start') return world;
-  const steps = Math.round((shot === 'play' ? PLAY_SECONDS : END_LIMIT_SECONDS) / STEP);
-  for (let i = 0; i < steps; i++) {
-    const dir = autopilot(world);
-    world = world.step(STEP, dir);
-    if (world.events & EVENT_OVER) break;
+export function stageShot(world, renderer, kind, seed) {
+  const steps = Math.round((kind === 'start' ? START_SECONDS : kind === 'play' ? PLAY_SECONDS : END_LIMIT_SECONDS) / STEP);
+  let screen = SCREEN_TITLE;
+
+  if (kind === 'start') {
+    renderer.draw(world, SCREEN_TITLE, 0);
+  } else {
+    screen = SCREEN_PLAY;
+    for (let i = 0; i < steps; i++) {
+      world.step(STEP, autopilot(world));
+      if (world.events & EVENT_OVER) {
+        screen = SCREEN_OVER;
+        break;
+      }
+    }
+    renderer.draw(world, screen, 0);
   }
-  return world;
+
+  renderer.draw(world, screen, 0);
+  window.__shotReady = true;
 }
 
 function autopilot(world) {
-  const px = world.player.x;
-  let target = px;
-  let danger = 0;
-  for (const item of world.items) {
-    if (item.kind === KIND_BLOCK && item.y < FIELD.groundY - 120) {
-      const dx = item.x - px;
-      if (Math.abs(dx) < 90) danger = dx < 0 ? -1 : 1;
-    }
-    if (item.kind === 1 && item.y > FIELD.groundY - 200) target = item.x;
+  const player = world.player;
+  const ahead = world.items.filter((item) => item.y < player.y && item.y > player.y - 260);
+  const danger = ahead.some((item) => Math.abs(item.x - player.x) < 60);
+  const coin = world.items.filter((item) => item.kind === 1).sort((a, b) => b.y - a.y)[0];
+
+  if (danger) {
+    const left = ahead.some((item) => item.x < player.x);
+    return left ? -1 : 1;
   }
-  if (danger) return danger;
-  const dx = target - px;
-  return Math.abs(dx) < 20 ? 0 : dx < 0 ? -1 : 1;
+  if (coin && coin.y > player.y - 200) {
+    return coin.x < player.x - 20 ? -1 : coin.x > player.x + 20 ? 1 : 0;
+  }
+  return 0;
 }

@@ -10,29 +10,27 @@ export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
-const SCALE = { x: 1, y: 1 };
+const SCALE_TEXT = new Map();
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
+  let scale = 1;
 
   function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(window.innerWidth * dpr);
-    canvas.height = Math.floor(window.innerHeight * dpr);
-    const sx = canvas.width / FIELD.width;
-    const sy = canvas.height / FIELD.height;
-    SCALE.x = SCALE.y = Math.min(sx, sy);
-  }
-    window.addEventListener('resize', resize);
-    resize();
-
-  function applyTransform() {
-    ctx.setTransform(SCALE.x, 0, 0, SCALE.y, 0, 0);
+    const ratio = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
+    scale = ratio;
+    canvas.width = FIELD.width;
+    canvas.height = FIELD.height;
+    canvas.style.width = `${Math.floor(FIELD.width * ratio)}px`;
+    canvas.style.height = `${Math.floor(FIELD.height * ratio)}px`;
   }
 
-  function text(str, x, y, color, size) {
+  window.addEventListener('resize', resize);
+  resize();
+
+  function text(str, x, y, color = PALETTE.text, size = 16) {
     ctx.fillStyle = color;
-    ctx.font = `${size ?? 16}px system-ui, sans-serif`;
+    ctx.font = `${size}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(str, x, y);
   }
@@ -42,44 +40,63 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     ctx.fillStyle = PALETTE.ground;
     ctx.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
+
     for (const item of world.items) {
       if (item.kind === KIND_COIN) {
-        ctx.fillStyle = '#f6c177';
+        ctx.fillStyle = '#ffd166';
         ctx.beginPath();
-        ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+        ctx.arc(item.x, item.y, 12, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = '#e05263';
-        ctx.fillRect(item.x - item.size / 2, item.y - item.size / 2, item.size, item.size);
+        ctx.fillStyle = '#ff5470';
+        ctx.fillRect(item.x - 17, item.y - 17, 34, 34);
       }
     }
-    ctx.fillStyle = '#4fd1c5';
-    ctx.fillRect(world.player.x - world.player.width / 2, FIELD.groundY - world.player.height, world.player.width, world.player.height);
+
+    ctx.fillStyle = '#4dd2ff';
+    ctx.fillRect(world.player.x - 36, world.player.y - 12, 72, 24);
   }
 
-  function drawHUD(world) {
-    text(`Score ${world.score}`, 80, 36, PALETTE.text, 22);
-    text(`Lives ${world.lives}/${LIVES}`, FIELD.width - 80, 36, PALETTE.text, 22);
-    text(`Level ${world.level}`, FIELD.width / 2, 36, PALETTE.dim, 16);
+  function drawHUD(world, best) {
+    text(`Score ${world.score}`, 80, 40, PALETTE.text, 20);
+    text(`Best ${best}`, FIELD.width - 80, 40, PALETTE.dim, 16);
+    text(`Lives ${'♥'.repeat(world.lives)}`, FIELD.width / 2, 40, '#ff5470', 16);
   }
 
   function drawPanel(title, lines) {
-    ctx.fillStyle = 'rgba(17,20,27,0.86)';
+    ctx.fillStyle = 'rgba(10,12,18,0.78)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    text(title, FIELD.width / 2, 280, PALETTE.text, 44);
-    for (let i = 0; i < lines.length; i++) {
-      text(lines[i], FIELD.width / 2, 340 + i * 28, PALETTE.dim, 18);
-    }
+    text(title, FIELD.width / 2, 260, PALETTE.text, 44);
+    lines.forEach((line, i) => text(line, FIELD.width / 2, 320 + i * 28, PALETTE.dim, 18));
   }
 
   return {
-    draw(world, screen) {
-      applyTransform();
-      drawWorld(world);
-      if (screen === SCREEN_PLAY) drawHUD(world);
-      if (screen === SCREEN_TITLE) drawPanel('Block Dodger', ['Arrow keys or mouse to move', 'Catch coins, dodge blocks', 'Press Space to start']);
-      if (screen === SCREEN_PAUSED) drawPanel('Paused', ['Press P to resume']);
-      if (screen === SCREEN_OVER) drawPanel('Game Over', [`Score ${world.score}`, `Best ${world.best}`, 'Press Space to restart']);
+    draw(world, screen, best) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = PALETTE.background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(
+        Math.floor((canvas.width - FIELD.width * scale) / 2),
+        Math.floor((canvas.height - FIELD.height * scale) / 2),
+      );
+      ctx.scale(scale, scale);
+
+      if (screen === SCREEN_TITLE) {
+        drawWorld(world);
+        drawPanel('Block Dodger', ['Steer with ← → or A D', 'Catch coins, dodge blocks', 'Press Space to play']);
+      } else if (screen === SCREEN_OVER) {
+        drawWorld(world);
+        drawPanel('Game Over', [`Score ${world.score}`, `Best ${best}`, 'Press Space to retry']);
+      } else if (screen === SCREEN_PAUSED) {
+        drawWorld(world);
+        drawPanel('Paused', ['Press P to resume']);
+      } else {
+        drawWorld(world);
+        drawHUD(world, best);
+      }
+
+      ctx.restore();
     },
   };
 }
