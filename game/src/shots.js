@@ -10,40 +10,29 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-export function stageShot(world, renderer, kind, seed) {
-  const steps = Math.round((kind === 'start' ? START_SECONDS : kind === 'play' ? PLAY_SECONDS : END_LIMIT_SECONDS) / STEP);
-  let screen = SCREEN_TITLE;
-
-  if (kind === 'start') {
-    renderer.draw(world, SCREEN_TITLE, 0);
-  } else {
-    screen = SCREEN_PLAY;
-    for (let i = 0; i < steps; i++) {
-      world.step(STEP, autopilot(world));
-      if (world.events & EVENT_OVER) {
-        screen = SCREEN_OVER;
-        break;
-      }
-    }
-    renderer.draw(world, screen, 0);
+function autopilot(world) {
+  const held = { left: false, right: false };
+  const px = world.player.x + world.player.width / 2;
+  let target = px;
+  let nearest = Infinity;
+  for (const b of world.blocks) {
+    const dy = b.y - world.player.y;
+    if (dy > 0 && dy < nearest) { nearest = dy; target = b.x + b.size / 2; }
   }
-
-  renderer.draw(world, screen, 0);
-  window.__shotReady = true;
+  const dx = target - px;
+  if (dx < -8) { held.left = true; }
+  else if (dx > 8) { held.right = true; }
+  return held;
 }
 
-function autopilot(world) {
-  const player = world.player;
-  const ahead = world.items.filter((item) => item.y < player.y && item.y > player.y - 260);
-  const danger = ahead.some((item) => Math.abs(item.x - player.x) < 60);
-  const coin = world.items.filter((item) => item.kind === 1).sort((a, b) => b.y - a.y)[0];
-
-  if (danger) {
-    const left = ahead.some((item) => item.x < player.x);
-    return left ? -1 : 1;
+export function stageShot(renderer, which, seed) {
+  const world = createWorld(seed);
+  const steps = which === 'start' ? START_SECONDS / STEP : which === 'play' ? PLAY_SECONDS / STEP : END_LIMIT_SECONDS / STEP;
+  for (let i = 0; i < steps; i++) {
+    const events = world.step(STEP, autopilot(world));
+    if (events & EVENT_OVER) break;
   }
-  if (coin && coin.y > player.y - 200) {
-    return coin.x < player.x - 20 ? -1 : coin.x > player.x + 20 ? 1 : 0;
-  }
-  return 0;
+  const screen = which === 'start' ? SCREEN_TITLE : which === 'play' ? SCREEN_PLAY : SCREEN_OVER;
+  renderer.draw({ screen, world, best: 0 });
+  if (which !== 'play') window.__shotReady = true;
 }

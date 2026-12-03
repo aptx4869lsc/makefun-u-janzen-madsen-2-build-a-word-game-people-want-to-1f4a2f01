@@ -11,75 +11,71 @@ export const EVENT_HIT = 1;
 export const EVENT_COIN = 2;
 export const EVENT_OVER = 4;
 
-export function createWorld(random) {
+const pool = () => ({ x: 0, y: 0, size: 0, radius: 0, kind: 0, alive: false });
+
+export function createWorld(seed) {
+  const random = createRandom(seed);
+  const player = { x: FIELD.width / 2 - PLAYER.width / 2, y: FIELD.groundY - PLAYER.height, width: PLAYER.width, height: PLAYER.height };
+  const blocks = Array.from({ length: POOL_SIZE }, pool);
+  const coins = Array.from({ length: POOL_SIZE }, pool);
   const state = {
-    random,
-    player: { x: FIELD.width / 2, y: FIELD.groundY - 12 },
-    items: [],
-    score: 0,
-    lives: LIVES,
-    level: LEVEL.start,
-    elapsed: 0,
-    events: 0,
+    player, blocks, coins, random,
+    score: 0, lives: LIVES, level: 1,
+    blockTimer: 0, coinTimer: 0, over: false,
   };
 
-  function spawn() {
-    const isCoin = random() < 0.22;
-    const speed = BLOCK.minSpeed + (BLOCK.maxSpeed - BLOCK.minSpeed) * (state.level - 1) / (LEVEL.max - 1);
-    state.items.push({
-      kind: isCoin ? KIND_COIN : KIND_BLOCK,
-      x: 30 + random() * (FIELD.width - 60),
-      y: -30,
-      speed: isCoin ? COIN.speed : speed * (0.8 + random() * 0.4),
-    });
-  }
-
-  function reset(random) {
-    state.random = random;
-    state.player.x = FIELD.width / 2;
-    state.items.length = 0;
-    state.score = 0;
-    state.lives = LIVES;
-    state.level = LEVEL.start;
-    state.elapsed = 0;
-    state.events = 0;
-  }
-
-  function step(dt, dir) {
-    state.events = 0;
-    state.elapsed += dt;
-    state.player.x += dir * PLAYER.speed * dt;
-    state.player.x = Math.max(PLAYER.width / 2, Math.min(FIELD.width - PLAYER.width / 2, state.player.x));
-
-    if (state.items.length < POOL_SIZE && random() < 0.06 + state.level * 0.02) spawn();
-
-    for (let i = state.items.length - 1; i >= 0; i--) {
-      const item = state.items[i];
-      item.y += item.speed * dt;
-
-      const hitX = Math.abs(item.x - state.player.x) < (item.kind === KIND_COIN ? 24 : 34);
-      const hitY = item.y > state.player.y - 18 && item.y < state.player.y + 18;
-
-      if (hitX && hitY) {
-        if (item.kind === KIND_COIN) {
-          state.score += 5;
-          state.events |= EVENT_COIN;
-        } else {
-          state.lives -= 1;
-          state.events |= EVENT_HIT;
-        }
-        state.items.splice(i, 1);
-        continue;
+  function spawn(list, kind, size, speed) {
+    for (const item of list) {
+      if (!item.alive) {
+        item.x = random() * (FIELD.width - size);
+        item.y = -size;
+        item.size = size;
+        item.radius = size / 2;
+        item.kind = kind;
+        item.alive = true;
+        return;
       }
-
-      if (item.y > FIELD.height + 40) state.items.splice(i, 1);
     }
-
-    const nextLevel = Math.min(LEVEL.max, 1 + Math.floor(state.score / 50));
-    if (nextLevel > state.level) state.level = nextLevel;
-
-    if (state.lives <= 0) state.events |= EVENT_OVER;
   }
 
-  return { step, reset, get score() { return state.score; }, get lives() { return state.lives; }, get level() { return state.level; }, get player() { return state.player; }, get items() { return state.items; }, get events() { return state.events; } };
+  function step(dt, held) {
+    if (state.over) return 0;
+    let events = 0;
+    const speed = BLOCK.speed * Math.pow(LEVEL.speedUp, state.level - 1);
+
+    if (held.left) player.x -= PLAYER.speed * dt;
+    if (held.right) player.x += PLAYER.speed * dt;
+    player.x = Math.max(0, Math.min(FIELD.width - player.width, player.x));
+
+    state.blockTimer -= dt;
+    if (state.blockTimer <= 0) { spawn(blocks, KIND_BLOCK, BLOCK.size, speed); state.blockTimer = BLOCK.spawnEvery / Math.pow(LEVEL.speedUp, state.level - 1); }
+    state.coinTimer -= dt;
+    if (state.coinTimer <= 0) { spawn(coins, KIND_COIN, COIN.radius * 2, COIN.speed); state.coinTimer = COIN.spawnEvery; }
+
+    for (const b of blocks) {
+      if (!b.alive) continue;
+      b.y += speed * dt;
+      if (b.y > FIELD.height) { b.alive = false; continue; }
+      if (b.y + b.size > player.y && b.y < player.y + player.height && b.x + b.size > player.x && b.x < player.x + player.width) {
+        b.alive = false;
+        state.lives -= 1;
+        events |= EVENT_HIT;
+        if (state.lives <= 0) { state.over = true; events |= EVENT_OVER; }
+      }
+    }
+    for (const c of coins) {
+      if (!c.alive) continue;
+      c.y += COIN.speed * dt;
+      if (c.y > FIELD.height) { c.alive = false; continue; }
+      if (c.y + c.radius > player.y && c.y - c.radius < player.y + player.height && c.x + c.radius > player.x && c.x - c.radius < player.x + player.width) {
+        c.alive = false;
+        state.score += 1;
+        events |= EVENT_COIN;
+        if (state.score % LEVEL.every === 0) state.level += 1;
+      }
+    }
+    return events;
+  }
+
+  return { player, blocks, coins, score: 0, lives: LIVES, level: 1, step };
 }

@@ -10,38 +10,34 @@ export const PLAYER = {
   width: 72,
   height: 24,
   speed: 560,
-  color: '#4dd2ff',
+  color: '#4ade80',
 };
 
 export const BLOCK = {
-  size: 34,
-  minSpeed: 150,
-  maxSpeed: 420,
-  color: '#ff5470',
+  size: 44,
+  speed: 260,
+  color: '#ef4444',
+  spawnEvery: 0.9,
 };
 
 export const COIN = {
-  radius: 12,
-  speed: 180,
-  color: '#ffd166',
+  radius: 14,
+  speed: 220,
+  color: '#fbbf24',
+  spawnEvery: 1.6,
 };
-
-export const POOL_SIZE = 24;
 
 export const LIVES = 3;
-
-export const LEVEL = {
-  start: 1,
-  max: 12,
-  blocksPerLevel: 6,
-};
+export const LEVEL = { every: 10, speedUp: 1.12 };
+export const BEST_KEY = 'blockdodger.best';
 
 export const PALETTE = {
-  background: '#11141b',
-  field: '#1b2130',
-  ground: '#2a3346',
-  text: '#e8edf7',
-  dim: '#8b95a8',
+  bg: '#11141b',
+  ground: '#1e2430',
+  text: '#e5e7eb',
+  accent: '#38bdf8',
 };
 
 export const FONT = '16px system-ui, sans-serif';
+
+export const POOL_SIZE = 64;
