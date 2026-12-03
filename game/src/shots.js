@@ -10,29 +10,36 @@ const START_SECONDS = 5;
 const PLAY_SECONDS = 26;
 const END_LIMIT_SECONDS = 600;
 
-function autopilot(world) {
-  const held = { left: false, right: false };
-  const px = world.player.x + world.player.width / 2;
-  let target = px;
-  let nearest = Infinity;
-  for (const b of world.blocks) {
-    const dy = b.y - world.player.y;
-    if (dy > 0 && dy < nearest) { nearest = dy; target = b.x + b.size / 2; }
+export function stageShot(renderer, shot, seed) {
+  const world = createWorld(seed);
+  if (shot === 'start') {
+    renderer.draw({ screen: SCREEN_TITLE, world, best: 0 });
+    return;
   }
-  const dx = target - px;
-  if (dx < -8) { held.left = true; }
-  else if (dx > 8) { held.right = true; }
-  return held;
+  let screen = SCREEN_PLAY;
+  const steps = Math.floor((shot === 'play' ? PLAY_SECONDS : END_LIMIT_SECONDS) / STEP);
+  for (let i = 0; i < steps; i += 1) {
+    const dir = autopilot(world);
+    const events = world.step(dir, STEP);
+    if (events & EVENT_OVER) { screen = SCREEN_OVER; break; }
+  }
+  renderer.draw({ screen, world, best: 0 });
 }
 
-export function stageShot(renderer, which, seed) {
-  const world = createWorld(seed);
-  const steps = which === 'start' ? START_SECONDS / STEP : which === 'play' ? PLAY_SECONDS / STEP : END_LIMIT_SECONDS / STEP;
-  for (let i = 0; i < steps; i++) {
-    const events = world.step(STEP, autopilot(world));
-    if (events & EVENT_OVER) break;
+function autopilot(world) {
+  const px = world.player.x;
+  let bestDir = 0;
+  let bestScore = -Infinity;
+  for (const dir of [-1, 0, 1]) {
+    const nx = Math.max(36, Math.min(FIELD.width - 36, px + dir * PLAYER.speed * STEP));
+    let score = -Math.abs(nx - px);
+    for (const item of world.items) {
+      if (item.kind !== KIND_BLOCK) continue;
+      if (Math.abs(item.x - nx) < 50 && item.y > FIELD.groundY - 160) score -= 40;
+    }
+    const coin = world.items.find((item) => item.kind === 1 && item.y > FIELD.groundY - 200);
+    if (coin && Math.abs(coin.x - nx) < 60) score += 18;
+    if (score > bestScore) { bestScore = score; bestDir = dir; }
   }
-  const screen = which === 'start' ? SCREEN_TITLE : which === 'play' ? SCREEN_PLAY : SCREEN_OVER;
-  renderer.draw({ screen, world, best: 0 });
-  if (which !== 'play') window.__shotReady = true;
+  return bestDir;
 }

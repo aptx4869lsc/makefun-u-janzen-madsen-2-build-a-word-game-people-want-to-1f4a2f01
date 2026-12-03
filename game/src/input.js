@@ -13,35 +13,37 @@ const PAUSE = new Set(['KeyP', 'Escape']);
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
-  Space: 'confirm', Enter: 'confirm',
-  KeyP: 'pause', Escape: 'pause',
 };
 
-export function createInput(target) {
+export function createInput(target = window) {
   const held = { left: false, right: false };
-  const queued = { confirm: false, pause: false };
+  let queued = 0;
 
   function onKeyDown(event) {
-    const action = KEYMAP[event.code];
-    if (!action) return;
-    event.preventDefault();
-    if (action === 'left' || action === 'right') held[action] = true;
-    else if (!held[action]) queued[action] = true;
+    const dir = KEYMAP[event.code];
+    if (dir) held[dir] = true;
+    if (CONFIRM.has(event.code)) queued |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) queued |= ACTION_PAUSE;
+    if (dir || CONFIRM.has(event.code) || PAUSE.has(event.code)) event.preventDefault();
   }
 
   function onKeyUp(event) {
-    const action = KEYMAP[event.code];
-    if (!action) return;
-    if (action === 'left' || action === 'right') held[action] = false;
+    const dir = KEYMAP[event.code];
+    if (dir) held[dir] = false;
   }
 
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
 
   return {
-    held,
-    takeConfirm() { const v = queued.confirm; queued.confirm = false; return v; },
-    takePause() { const v = queued.pause; queued.pause = false; return v; },
+    direction() {
+      return (held.right ? 1 : 0) - (held.left ? 1 : 0);
+    },
+    takeActions() {
+      const value = queued;
+      queued = 0;
+      return value;
+    },
     dispose() {
       target.removeEventListener('keydown', onKeyDown);
       target.removeEventListener('keyup', onKeyUp);

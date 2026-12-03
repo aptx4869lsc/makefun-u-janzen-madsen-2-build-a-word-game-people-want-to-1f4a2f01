@@ -10,44 +10,64 @@
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   node main.ts            writes the dossier to /output (or $MAKEFUN_OUTPUT_DIR)
-//   node main.ts --serve   also serves game/ on http://localhost:8080
+//   MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts
 import { buildDossier } from './vendor/makefun-game.ts';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ? resolve(process.env.MAKEFUN_OUTPUT_DIR) : '/output';
+const outDir = resolve(process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
+const gameDir = join(here, 'game');
+const shotsDir = join(here, 'screenshots');
 
-// Copy the game's static files (game/) and any screenshots into the output directory so the
-// judge can open the game straight from /output. Both directories sit beside this file in the
-// repository; nothing is fetched over the network.
 function copyDir(src: string, dest: string): void {
   if (!existsSync(src)) return;
   mkdirSync(dest, { recursive: true });
-  for (const name of readdirSync(src)) {
-    const from = join(src, name);
-    if (statSync(from).isDirectory()) copyDir(from, join(dest, name));
-    else copyFileSync(from, join(dest, name));
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const from = join(src, entry.name);
+    const to = join(dest, entry.name);
+    if (entry.isDirectory()) copyDir(from, to);
+    else if (entry.isFile()) cpSync(from, to, { dereference: true });
   }
 }
 
-copyDir(join(here, 'game'), join(outDir, 'game'));
-copyDir(join(here, 'screenshots'), join(outDir, 'screenshots'));
-
-// The dossier the judge reads: the vendored library builds it from the files we just copied.
-writeFileSync(
-  join(outDir, 'dossier.json'),
-  buildDossier(outDir, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-  }),
-);
-
-// Optional local server for playing the game outside the grader's container.
-if (process.argv.includes('--serve')) {
-  await import('./serve.ts');
+function readShots(): Array<{ name: string; path: string }> {
+  if (!existsSync(shotsDir)) return [];
+  const shots: Array<{ name: string; path: string }> = [];
+  for (const entry of readdirSync(shotsDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!/\.(png|jpe?g)$/i.test(entry.name)) continue;
+    shots.push({ name: entry.name, path: join(shotsDir, entry.name) });
+  }
+  shots.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return shots.slice(0, 4);
 }
+
+mkdirSync(outDir, { recursive: true });
+copyDir(gameDir, join(outDir, 'game'));
+const shots = readShots();
+for (const shot of shots) cpSync(shot.path, join(outDir, 'screenshots', shot.name), { dereference: true });
+
+const readme = existsSync(join(here, 'README.md'))
+  ? readFileSync(join(here, 'README.md'), 'utf8')
+  : '';
+
+writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  readme,
+}));
+
+const gameFiles: string[] = [];
+(function walk(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else gameFiles.push(relative(here, full));
+  }
+})(gameDir);
+
+console.log(`entry: ${gameFiles.length} game files, ${shots.length} screenshots -> ${outDir}`);

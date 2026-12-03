@@ -12,23 +12,26 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed')) || 1;
+const seed = Number(params.get('seed') ?? 1) || 1;
 const shot = params.get('shot');
 
 const canvas = document.getElementById('game');
+const status = document.getElementById('status');
 const renderer = createRenderer(canvas);
-const input = createInput(window);
+const input = createInput();
 
 let screen = SCREEN_TITLE;
-let world = null;
-let best = Number(localStorage.getItem(BEST_KEY)) || 0;
-let acc = 0;
-let last = performance.now();
+let world = createWorld(seed);
+let best = Number(localStorage.getItem(BEST_KEY) ?? 0) || 0;
+
+function setStatus(text) {
+  status.textContent = text;
+}
 
 function startGame() {
   world = createWorld(seed);
   screen = SCREEN_PLAY;
-  acc = 0;
+  setStatus(`Block Dodger: score 0, lives ${LIVES}`);
 }
 
 function gameOver() {
@@ -37,38 +40,50 @@ function gameOver() {
     best = world.score;
     localStorage.setItem(BEST_KEY, String(best));
   }
+  setStatus(`Game over: score ${world.score}, best ${best}`);
 }
+
+let last = performance.now();
+let accumulator = 0;
 
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
+  accumulator += dt;
 
-  if (shot) {
-    stageShot(renderer, shot, seed);
-    return;
+  const actions = input.takeActions();
+  if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
+    screen = SCREEN_PAUSED;
+    setStatus('Paused');
+  } else if (actions & ACTION_PAUSE && screen === SCREEN_PAUSED) {
+    screen = SCREEN_PLAY;
+    setStatus(`Block Dodger: score ${world.score}, lives ${world.lives}`);
   }
 
-  if (screen === SCREEN_TITLE && input.takeConfirm()) startGame();
-  else if ((screen === SCREEN_OVER || screen === SCREEN_TITLE) && input.takeConfirm()) startGame();
+  if (screen === SCREEN_TITLE && actions & ACTION_CONFIRM) startGame();
+  else if (screen === SCREEN_OVER && actions & ACTION_CONFIRM) startGame();
 
   if (screen === SCREEN_PLAY) {
-    if (input.takePause()) { screen = SCREEN_PAUSED; }
-    else {
-      acc += dt;
-      let events = 0;
-      while (acc >= STEP) {
-        events = world.step(STEP, input.held);
-        acc -= STEP;
-        if (events & EVENT_OVER) { gameOver(); break; }
-      }
-      if (events & EVENT_HIT) { /* a hit costs a life; world handles it */ }
+    let steps = 0;
+    while (accumulator >= STEP && steps < 5) {
+      const events = world.step(input.direction(), STEP);
+      if (events & EVENT_HIT) setStatus(`Hit! score ${world.score}, lives ${world.lives - 1}`);
+      if (events & EVENT_OVER) { gameOver(); break; }
+      accumulator -= STEP;
+      steps += 1;
     }
-  } else if (screen === SCREEN_PAUSED && input.takePause()) {
-    screen = SCREEN_PLAY;
+    if (accumulator > STEP * 5) accumulator = 0;
+  } else {
+    accumulator = 0;
   }
 
   renderer.draw({ screen, world, best });
   requestAnimationFrame(frame);
 }
 
-requestAnimationFrame(frame);
+if (shot) {
+  stageShot(renderer, shot, seed);
+  window.__shotReady = true;
+} else {
+  requestAnimationFrame(frame);
+}

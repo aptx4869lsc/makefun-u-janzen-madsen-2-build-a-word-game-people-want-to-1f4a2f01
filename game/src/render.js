@@ -10,6 +10,8 @@ export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
+const cache = { hud: '', score: -1, lives: -1 };
+
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let scale = 1;
@@ -20,75 +22,86 @@ export function createRenderer(canvas) {
     canvas.height = Math.floor(window.innerHeight * dpr);
     scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
   }
+
   window.addEventListener('resize', resize);
   resize();
 
-  function clear() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  function drawBackground() {
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-
-  function applyTransform() {
-    const dx = (canvas.width - FIELD.width * scale) / 2;
-    const dy = (canvas.height - FIELD.height * scale) / 2;
-    ctx.setTransform(scale, 0, 0, scale, dx, dy);
+    const w = FIELD.width * scale;
+    const h = FIELD.height * scale;
+    const ox = (canvas.width - w) / 2;
+    const oy = (canvas.height - h) / 2;
+    ctx.fillStyle = PALETTE.field;
+    ctx.fillRect(ox, oy, w, h);
+    ctx.fillStyle = PALETTE.ground;
+    ctx.fillRect(ox, oy + FIELD.groundY * scale, w, (FIELD.height - FIELD.groundY) * scale);
+    return { ox, oy, w, h };
   }
 
   function drawWorld(world) {
-    ctx.fillStyle = PALETTE.ground;
-    ctx.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
-    for (const b of world.blocks) {
-      ctx.fillStyle = PALETTE.accent;
-      ctx.fillRect(b.x, b.y, b.size, b.size);
+    const { ox, oy, w, h } = drawBackground();
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(scale, scale);
+    for (const item of world.items) {
+      if (item.kind === KIND_COIN) {
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#ff5d73';
+        ctx.fillRect(item.x - 17, item.y - 17, 34, 34);
+      }
     }
-    for (const c of world.coins) {
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(world.player.x, world.player.y, world.player.width, world.player.height);
+    ctx.fillStyle = '#5ad1ff';
+    ctx.fillRect(world.player.x - 36, FIELD.groundY - 24, 72, 24);
+    ctx.restore();
   }
 
-  function drawHUD(world, best) {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = FONT;
-    ctx.textBaseline = 'top';
-    ctx.fillText(`Score ${world.score}`, 16, 12);
-    ctx.fillText(`Best ${best}`, 16, 34);
-    ctx.fillText(`Lives ${world.lives}/${LIVES}`, FIELD.width - 120, 12);
-  }
-
-  function drawPanel(title, lines) {
-    ctx.fillStyle = 'rgba(17,20,27,0.86)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.fillStyle = PALETTE.text;
-    ctx.textAlign = 'center';
-    ctx.font = '40px system-ui, sans-serif';
-    ctx.fillText(title, FIELD.width / 2, 240);
-    ctx.font = FONT;
-    for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], FIELD.width / 2, 320 + i * 28);
+  function drawHUD(world) {
+    const text = `score ${world.score}   lives ${world.lives}   best ${cache.best ?? ''}`;
+    if (cache.hud !== text) {
+      cache.hud = text;
+      cache.score = world.score;
+      cache.lives = world.lives;
     }
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = FONT;
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(text, 20 * scale, 16 * scale);
+  }
+
+  function drawPanel(title, subtitle) {
+    const { ox, oy, w, h } = drawBackground();
+    ctx.fillStyle = 'rgba(10,12,20,0.72)';
+    ctx.fillRect(ox, oy, w, h);
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, ox + w / 2, oy + h / 2 - 24);
+    ctx.fillStyle = PALETTE.dim;
+    ctx.font = '20px system-ui, sans-serif';
+    ctx.fillText(subtitle, ox + w / 2, oy + h / 2 + 24);
   }
 
   return {
     draw(state) {
-      clear();
-      applyTransform();
-      if (state.screen === SCREEN_PLAY && state.world) {
+      if (state.screen === SCREEN_PLAY) {
         drawWorld(state.world);
-        drawHUD(state.world, state.best);
+        drawHUD(state.world);
       } else if (state.screen === SCREEN_PAUSED) {
         drawWorld(state.world);
-        drawPanel('Paused', ['Press P to resume']);
+        drawPanel('Paused', 'press P to resume');
       } else if (state.screen === SCREEN_OVER) {
-        drawPanel('Game Over', [`Score ${state.world.score}`, 'Press Space to retry']);
+        drawWorld(state.world);
+        drawPanel('Game over', `score ${state.world.score} — press Space to retry`);
       } else {
-        drawPanel('Block Dodger', ['Press Space to start', 'Arrow keys to steer']);
+        drawPanel('Block Dodger', 'press Space to start');
       }
     },
   };

@@ -12,9 +12,8 @@ node serve.ts
 # then open http://localhost:8080
 ```
 
-Controls: arrow keys (or A/D) steer, Space starts and restarts, P pauses.
+Controls: left/right arrows or A/D to steer, Space to start, P to pause.
 
 ## Screenshots
 
-`shots.json` lists the screenshot scenes (`?shot=start|play|end&seed=1`); the first by name is the
-cover.
+See `screenshots/` for the cover and in-game shots.

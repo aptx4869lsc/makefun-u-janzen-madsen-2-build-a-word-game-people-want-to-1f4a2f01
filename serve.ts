@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
-const MIME = {
+const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -24,14 +24,21 @@ const MIME = {
 };
 
 createServer((req, res) => {
-  const path = decodeURIComponent((req.url || '/').split('?')[0]);
-  const rel = normalize(join('/', path));
-  if (rel === '..' || rel.startsWith(`..${sep}`) || resolve(root, rel.slice(1)).startsWith(root + sep) === false) {
+  const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  const rel = normalize(join('/', urlPath));
+  const filePath = resolve(root, '.' + rel);
+  if (filePath !== root && !filePath.startsWith(root + sep)) {
     res.writeHead(403).end('forbidden');
     return;
   }
-  const file = resolve(root, rel.slice(1));
-  if (!statSync(file).isFile()) { res.writeHead(404).end('not found'); return; }
-  res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
-  createReadStream(file).pipe(res);
-}).listen(port, () => console.log(`serving game/ on http://localhost:${port}`));
+  try {
+    const stat = statSync(filePath);
+    if (!stat.isFile()) throw new Error('not a file');
+    res.writeHead(200, { 'content-type': types[extname(filePath).toLowerCase()] ?? 'application/octet-stream' });
+    createReadStream(filePath).pipe(res);
+  } catch {
+    res.writeHead(404).end('not found');
+  }
+}).listen(port, () => {
+  console.log(`serving ${root} at http://localhost:${port}`);
+});
