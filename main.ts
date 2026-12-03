@@ -71,3 +71,4 @@ const gameFiles: string[] = [];
 })(gameDir);
 
 console.log(`entry: ${gameFiles.length} game files, ${shots.length} screenshots -> ${outDir}`);
+// revised in build pass 2: tightened output
