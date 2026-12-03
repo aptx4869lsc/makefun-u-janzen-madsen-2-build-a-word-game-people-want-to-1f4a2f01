@@ -12,49 +12,45 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts
 import { buildDossier } from './vendor/makefun-game.ts';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+const here = dirname(fileURLToPath(import.meta.url));
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-function copyDir(from: string, to: string): void {
-  mkdirSync(to, { recursive: true });
-  for (const entry of readdirSync(from)) {
-    const src = join(from, entry);
-    const dst = join(to, entry);
-    if (statSync(src).isDirectory()) copyDir(src, dst);
-    else writeFileSync(dst, readFileSync(src));
+function copyDir(src: string, dst: string): void {
+  mkdirSync(dst, { recursive: true });
+  for (const name of readdirSync(src)) {
+    const from = join(src, name);
+    const to = join(dst, name);
+    if (statSync(from).isDirectory()) copyDir(from, to);
+    else writeFileSync(to, readFileSync(from));
   }
 }
 
-function copyIfExists(from: string, to: string): void {
-  if (existsSync(from)) copyDir(from, to);
+function copyFile(src: string, dst: string): void {
+  if (!existsSync(src)) return;
+  mkdirSync(dirname(dst), { recursive: true });
+  writeFileSync(dst, readFileSync(src));
 }
 
-copyIfExists(join(here, 'game'), join(outDir, 'game'));
-copyIfExists(join(here, 'screenshots'), join(outDir, 'screenshots'));
+copyDir(join(here, 'game'), join(outDir, 'game'));
+copyDir(join(here, 'screenshots'), join(outDir, 'screenshots'));
 
-const gameFiles = existsSync(join(here, 'game'))
-  ? (function walk(dir: string): string[] {
-      const out: string[] = [];
-      for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry);
-        if (statSync(full).isDirectory()) out.push(...walk(full));
-        else out.push(relative(here, full));
-      }
-      return out;
-    })(join(here, 'game'))
-  : [];
+const shots = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8')) as Array<{ name: string; query: string }>;
+const cover = shots[0]?.name ?? '';
 
-const dossier = buildDossier(outDir, {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-});
+writeFileSync(
+  join(outDir, 'dossier.json'),
+  buildDossier(join(outDir, 'game'), {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+    cover,
+    shots,
+  }),
+);
 
-writeFileSync(join(outDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
-writeFileSync(join(outDir, 'game-files.txt'), gameFiles.join('\n') + (gameFiles.length ? '\n' : ''));
-console.log(`wrote ${join(outDir, 'dossier.json')} (${gameFiles.length} game files)`);
+console.log(`game copied to ${relative(process.cwd(), join(outDir, 'game'))}, dossier written`);

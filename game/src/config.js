@@ -10,52 +10,32 @@ export const PLAYER = {
   width: 72,
   height: 24,
   speed: 560,
-  invulnerable: 1.5,
+  color: '#4fd1c5',
 };
 
-export const LIVES = 3;
-
 export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
+  size: 34,
+  minSpeed: 180,
+  maxSpeed: 460,
+  spawnInterval: 0.55,
+  color: '#e05263',
 };
 
 export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
+  radius: 12,
+  speed: 300,
+  spawnInterval: 1.4,
+  color: '#f6c177',
 };
 
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
+export const LIVES = 3;
+export const LEVEL = { start: 1, max: 12 };
 export const POOL_SIZE = 64;
-
+export const FONT = '16px system-ui, sans-serif';
 export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
+  bg: '#11141b',
+  field: '#1b2130',
+  ground: '#2a3346',
+  text: '#e6edf3',
+  dim: '#8b98a9',
 };
-
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';

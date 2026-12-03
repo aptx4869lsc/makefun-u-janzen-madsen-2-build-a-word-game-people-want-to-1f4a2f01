@@ -10,44 +10,53 @@ const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
+const KEYMAP = new Map();
+for (const code of LEFT) KEYMAP.set(code, -1);
+for (const code of RIGHT) KEYMAP.set(code, 1);
 
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
-  });
+export function createInput(target) {
+  const state = { direction: 0, actions: 0 };
+  const down = new Set();
+
+  function onKeyDown(event) {
+    if (event.repeat) return;
+    down.add(event.code);
+    if (CONFIRM.has(event.code)) state.actions |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) state.actions |= ACTION_PAUSE;
+    if (event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') event.preventDefault();
+  }
+  function onKeyUp(event) {
+    down.delete(event.code);
+  }
+  function onPointerMove(event) {
+    const rect = target.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * 1280;
+    state.direction = x < 560 ? -1 : x > 720 ? 1 : 0;
+  }
+
+  target.addEventListener('keydown', onKeyDown);
+  target.addEventListener('keyup', onKeyUp);
+  target.addEventListener('pointermove', onPointerMove);
 
   return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
-    },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
+    state,
     takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+      const actions = state.actions;
+      state.actions = 0;
+      return actions;
+    },
+    direction() {
+      let dir = 0;
+      for (const code of down) {
+        const v = KEYMAP.get(code);
+        if (v) dir += v;
+      }
+      return dir;
+    },
+    dispose() {
+      target.removeEventListener('keydown', onKeyDown);
+      target.removeEventListener('keyup', onKeyUp);
+      target.removeEventListener('pointermove', onPointerMove);
     },
   };
 }
